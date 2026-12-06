@@ -1,0 +1,27 @@
+# Compiled artifacts
+/min-shell
+/build/
+/dist/
+*.o
+*.a
+*.so
+*.dylib
+*.out
+
+# C/C++ build tooling
+*.d
+compile_commands.json
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+
+# Local runtime data
+.minishell_history
+
+# Editor and operating-system files
+.DS_Store
+.vscode/
+.idea/
+*~
+*.swp
+*.swo
