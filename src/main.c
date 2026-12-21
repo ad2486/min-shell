@@ -8,7 +8,7 @@
 
 int main(void) {
   int interactive =
-      isatty(STDIN_FILENO); // to check if the environment is a terminal
+      isatty(STDIN_FILENO); // checks if the environment is a terminal
   char *line = NULL;
   size_t cap = 0;
   char *saveptr;
@@ -62,4 +62,5 @@ int main(void) {
     }
   }
   free(line);
+  return last_status;
 }
