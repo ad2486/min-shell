@@ -1,10 +1,13 @@
 #define MAX_ARGS 64
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <sys/wait.h>
+#include <unistd.h>
+
+static int find_in_path(const char *cmd, char *out, size_t size);
 
 int main(void) {
   int interactive =
@@ -46,8 +49,18 @@ int main(void) {
 
     pid_t pid = fork();
     if (pid == 0) {
-      execvp(argv[0], argv);
-      perror(argv[0]);
+      char path[PATH_MAX];
+      const char *prog = argv[0];
+
+      if (strchr(argv[0], '/') == NULL) {
+        if (find_in_path(argv[0], path, sizeof path) != 0) {
+          fprintf(stderr, "%s: command not found\n", argv[0]);
+          _exit(127);
+        }
+        prog = path;
+      }
+      execv(prog, argv);
+      perror(prog);
       _exit(127);
     } else if (pid < 0) {
       perror("fork");
@@ -63,4 +76,28 @@ int main(void) {
   }
   free(line);
   return last_status;
+}
+
+static int find_in_path(const char *cmd, char *out, size_t size) {
+  char *path_dup;
+  char *saveptr;
+  char *path = getenv("PATH");
+  int status = 1;
+  if (path == NULL) {
+    return 1;
+  }
+  path_dup = strdup(path);
+  if (path_dup == NULL) {
+    return 1;
+  }
+  for (char *tok = strtok_r(path_dup, ":", &saveptr); tok != NULL;
+       tok = strtok_r(NULL, ":", &saveptr)) {
+    int n = snprintf(out, size, "%s/%s", tok, cmd);
+    if (n > 0 && (size_t)n < size && access(out, X_OK) == 0) {
+      status = 0;
+      break;
+    }
+  }
+  free(path_dup);
+  return status;
 }
