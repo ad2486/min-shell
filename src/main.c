@@ -7,6 +7,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "builtins.h"
+
 static int find_in_path(const char *cmd, char *out, size_t size);
 
 int main(void) {
@@ -44,8 +46,11 @@ int main(void) {
     if (argc == 0)
       continue;
 
-    if (strcmp(argv[0], "exit") == 0)
-      break;
+    int b = run_builtin(argv, last_status);
+    if (b != -1) {
+      last_status = b;
+      continue;
+    }
 
     pid_t pid = fork();
     if (pid == 0) {

@@ -2,7 +2,7 @@ CC = cc
 CFLAGS = -Wall -Wextra -Werror -g -fsanitize=address,undefined
 LDFLAGS = -fsanitize=address,undefined
 
-SRCS = src/main.c
+SRCS = src/main.c src/builtins.c
 OBJS = $(SRCS:.c=.o)
 
 all: min-shell
