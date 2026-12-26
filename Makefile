@@ -1,8 +1,8 @@
 CC = cc
-CFLAGS = -Wall -Wextra -Werror -g -fsanitize=address,undefined
+CFLAGS = -Wall -Wextra -Werror -g -fsanitize=address,undefined -MMD -MP
 LDFLAGS = -fsanitize=address,undefined
 
-SRCS = src/main.c src/builtins.c src/lexer.c
+SRCS = src/main.c src/builtins.c src/lexer.c src/parser.c
 OBJS = $(SRCS:.c=.o)
 
 all: min-shell
@@ -11,6 +11,8 @@ min-shell: $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^
 
 clean:
-	rm -f $(OBJS) min-shell
+	rm -f $(OBJS) $(OBJS:.o=.d) min-shell
+
+-include $(OBJS:.o=.d)
 
 .PHONY: all clean

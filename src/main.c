@@ -1,5 +1,3 @@
-#define MAX_ARGS 64
-
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +7,7 @@
 
 #include "builtins.h"
 #include "lexer.h"
+#include "parser.h"
 
 static int find_in_path(const char *cmd, char *out, size_t size);
 
@@ -17,13 +16,9 @@ int main(void) {
       isatty(STDIN_FILENO); // checks if the environment is a terminal
   char *line = NULL;
   size_t cap = 0;
-  char *saveptr;
   int last_status = 0;
 
   while (1) {
-    char *argv[MAX_ARGS];
-    int argc = 0;
-
     if (interactive) {
       printf("adsh> ");
       fflush(stdout);
@@ -48,24 +43,13 @@ int main(void) {
       continue;
     }
 
-    const char *names[] = {"WORD", "OUT", "APPEND", "IN", "ERR"};
-    for (int i = 0; i < n; i++) {
-      printf("[%s %s] ", names[tokens[i].type],
-             tokens[i].text ? tokens[i].text : "");
-    }
-    printf("\n");
-    continue;
-
-    char *tok = strtok_r(line, " \t", &saveptr);
-    while (tok != NULL && argc < MAX_ARGS - 1) {
-      argv[argc++] = tok;
-      tok = strtok_r(NULL, " \t", &saveptr);
-    }
-    argv[argc] = NULL;
-    if (argc == 0)
+    struct cmd cmd;
+    if (parse(tokens, n, &cmd) < 0)
+      continue;
+    if (cmd.argv[0] == NULL)
       continue;
 
-    int b = run_builtin(argv, last_status);
+    int b = run_builtin(cmd.argv, last_status);
     if (b != -1) {
       last_status = b;
       continue;
@@ -74,16 +58,16 @@ int main(void) {
     pid_t pid = fork();
     if (pid == 0) {
       char path[PATH_MAX];
-      const char *prog = argv[0];
+      const char *prog = cmd.argv[0];
 
-      if (strchr(argv[0], '/') == NULL) {
-        if (find_in_path(argv[0], path, sizeof path) != 0) {
-          fprintf(stderr, "%s: command not found\n", argv[0]);
+      if (strchr(cmd.argv[0], '/') == NULL) {
+        if (find_in_path(cmd.argv[0], path, sizeof path) != 0) {
+          fprintf(stderr, "%s: command not found\n", cmd.argv[0]);
           _exit(127);
         }
         prog = path;
       }
-      execv(prog, argv);
+      execv(prog, cmd.argv);
       perror(prog);
       _exit(127);
     } else if (pid < 0) {
