@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "builtins.h"
+#include "lexer.h"
 
 static int find_in_path(const char *cmd, char *out, size_t size);
 
@@ -34,9 +35,27 @@ int main(void) {
         printf("\n");
       break;
     }
+
     if (numchar > 0 && line[numchar - 1] == '\n') {
       line[numchar - 1] = '\0';
     }
+
+    struct token tokens[MAX_ARGS];
+    int n = tokenize(line, tokens, MAX_ARGS);
+
+    if (n < 0) {
+      fprintf(stderr, "too many tokens\n");
+      continue;
+    }
+
+    const char *names[] = {"WORD", "OUT", "APPEND", "IN", "ERR"};
+    for (int i = 0; i < n; i++) {
+      printf("[%s %s] ", names[tokens[i].type],
+             tokens[i].text ? tokens[i].text : "");
+    }
+    printf("\n");
+    continue;
+
     char *tok = strtok_r(line, " \t", &saveptr);
     while (tok != NULL && argc < MAX_ARGS - 1) {
       argv[argc++] = tok;
