@@ -1,3 +1,4 @@
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +11,7 @@
 #include "parser.h"
 
 static int find_in_path(const char *cmd, char *out, size_t size);
+static void redirect(const char *path, int flags, int target_fd);
 
 int main(void) {
   int interactive =
@@ -60,6 +62,15 @@ int main(void) {
       char path[PATH_MAX];
       const char *prog = cmd.argv[0];
 
+      if (cmd.in_file)
+        redirect(cmd.in_file, O_RDONLY, STDIN_FILENO);
+      if (cmd.out_file)
+        redirect(cmd.out_file,
+                 O_WRONLY | O_CREAT | (cmd.append ? O_APPEND : O_TRUNC),
+                 STDOUT_FILENO);
+      if (cmd.err_file)
+        redirect(cmd.err_file, O_WRONLY | O_CREAT | O_TRUNC, STDERR_FILENO);
+
       if (strchr(cmd.argv[0], '/') == NULL) {
         if (find_in_path(cmd.argv[0], path, sizeof path) != 0) {
           fprintf(stderr, "%s: command not found\n", cmd.argv[0]);
@@ -108,4 +119,14 @@ static int find_in_path(const char *cmd, char *out, size_t size) {
   }
   free(path_dup);
   return status;
+}
+
+static void redirect(const char *path, int flags, int target_fd) {
+  int fd = open(path, flags, 0644);
+  if (fd < 0) {
+    perror(path);
+    _exit(1);
+  }
+  dup2(fd, target_fd);
+  close(fd);
 }
