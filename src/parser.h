@@ -5,6 +5,7 @@
 #include "lexer.h"
 
 #define MAX_ARGS 64
+#define MAX_CMDS 16
 
 struct cmd {
   char *argv[MAX_ARGS];
@@ -14,5 +15,5 @@ struct cmd {
   char *err_file;
 };
 
-int parse(struct token *tokens, int quantity, struct cmd *cmd);
+int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds);
 #endif

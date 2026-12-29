@@ -7,6 +7,7 @@ enum tok_type {
   TOK_APPEND,
   TOK_IN,
   TOK_ERR,
+  TOK_PIPE,
 };
 
 struct token {

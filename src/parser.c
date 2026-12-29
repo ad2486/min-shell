@@ -3,7 +3,9 @@
 
 #include "parser.h"
 
-int parse(struct token *tokens, int quantity, struct cmd *cmd) {
+int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds) {
+  int ncmds = 0;
+  struct cmd *cmd = &cmds[0];
   *cmd = (struct cmd){0};
   int argc = 0;
 
@@ -16,6 +18,22 @@ int parse(struct token *tokens, int quantity, struct cmd *cmd) {
         return -1;
       }
       cmd->argv[argc++] = tokens[i].text;
+      continue;
+    }
+
+    if (type == TOK_PIPE) {
+      if (cmd->argv[0] == NULL) {
+        fprintf(stderr, "syntax error near '|'\n");
+        return -1;
+      }
+      if (ncmds + 1 == max_cmds) {
+        fprintf(stderr, "too many commands\n");
+        return -1;
+      }
+      ncmds++;
+      cmd = &cmds[ncmds];
+      *cmd = (struct cmd){0};
+      argc = 0;
       continue;
     }
 
@@ -42,8 +60,13 @@ int parse(struct token *tokens, int quantity, struct cmd *cmd) {
       break;
     case TOK_WORD:
       break;
+    case TOK_PIPE:
+      break;
     }
   }
-  cmd->argv[argc] = NULL;
-  return 0;
+  if (ncmds > 0 && cmd->argv[0] == NULL) {
+    fprintf(stderr, "syntax error near '|'\n");
+    return -1;
+  }
+  return ncmds + 1;
 }

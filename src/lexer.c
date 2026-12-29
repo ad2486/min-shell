@@ -35,6 +35,10 @@ int tokenize(char *line, struct token *tokens, int max) {
       line[i + 1] = '\0';
       i++;
       tokens[n++] = CREATE_TOKEN(TOK_ERR, NULL);
+    } else if (c == '|') {
+      line[i] = '\0';
+      in_word = false;
+      tokens[n++] = CREATE_TOKEN(TOK_PIPE, NULL);
     } else if (!in_word) {
       tokens[n++] = CREATE_TOKEN(TOK_WORD, &line[i]);
       in_word = true;

@@ -45,11 +45,16 @@ int main(void) {
       continue;
     }
 
-    struct cmd cmd;
-    if (parse(tokens, n, &cmd) < 0)
+    struct cmd cmds[MAX_CMDS];
+    int ncmds = parse(tokens, n, cmds, MAX_CMDS);
+    if (ncmds < 0 || cmds[0].argv[0] == NULL)
       continue;
-    if (cmd.argv[0] == NULL)
+    if (ncmds > 1) {
+      printf("pipeline com %d comandos\n", ncmds);
       continue;
+    }
+
+    struct cmd cmd = cmds[0];
 
     int b = run_builtin(cmd.argv, last_status);
     if (b != -1) {
