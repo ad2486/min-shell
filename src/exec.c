@@ -1,5 +1,6 @@
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +46,9 @@ static void redirect(const char *path, int flags, int target_fd) {
 static void exec_child(struct cmd *cmd) {
   char path[PATH_MAX];
   const char *prog = cmd->argv[0];
+
+  signal(SIGINT, SIG_DFL);
+  signal(SIGQUIT, SIG_DFL);
 
   if (cmd->in_file)
     redirect(cmd->in_file, O_RDONLY, STDIN_FILENO);
