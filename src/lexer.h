@@ -19,5 +19,8 @@ struct token {
 #define CREATE_TOKEN(token_type, token_text)                                   \
   (struct token) { .type = token_type, .text = token_text }
 
-int tokenize(char *line, struct token *tokens, int max);
+#include <stddef.h>
+
+int tokenize(const char *line, struct token *tokens, int max, char *buf,
+             size_t bufsize, int last_status);
 #endif

@@ -1,7 +1,6 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
 #include "builtins.h"
@@ -11,6 +10,7 @@
 #include "parser.h"
 
 #define PROMPT "adsh> "
+#define WORDS_SIZE 8192
 
 static void on_sigint(int sig) {
   (void)sig;
@@ -30,7 +30,6 @@ int main(void) {
   int interactive =
       isatty(STDIN_FILENO); // checks if the environment is a terminal
   char *line = NULL;
-  char *text = NULL;
   size_t cap = 0;
   int last_status = 0;
 
@@ -57,20 +56,11 @@ int main(void) {
       line[numchar - 1] = '\0';
     }
 
-    free(text);
-    text = strdup(line);
-    if (text == NULL) {
-      perror("strdup");
-      continue;
-    }
-
     struct token tokens[MAX_ARGS];
-    int n = tokenize(line, tokens, MAX_ARGS);
-
-    if (n < 0) {
-      fprintf(stderr, "too many tokens\n");
+    char words[WORDS_SIZE];
+    int n = tokenize(line, tokens, MAX_ARGS, words, sizeof words, last_status);
+    if (n < 0)
       continue;
-    }
 
     struct cmd cmds[MAX_CMDS];
     bool background;
@@ -81,7 +71,7 @@ int main(void) {
     if (background) {
       pid_t pid = run_background(cmds, ncmds);
       if (pid > 0)
-        jobs_add(pid, text);
+        jobs_add(pid, line);
       last_status = 0;
       continue;
     }
@@ -104,6 +94,5 @@ int main(void) {
     }
   }
   free(line);
-  free(text);
   return last_status;
 }
