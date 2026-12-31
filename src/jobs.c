@@ -7,10 +7,8 @@
 
 #define MAX_JOBS 32
 
-// ponytail: a job is tracked by the pid of its last command; the other
-// processes of a background pipeline are reaped silently by jobs_reap.
 struct job {
-  pid_t pid; // 0 = free slot
+  pid_t pid;
   char *text;
 };
 
