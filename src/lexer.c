@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <glob.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -14,6 +15,7 @@ struct lexer {
   size_t used;
   size_t size;
   bool in_word;
+  bool has_glob;
 };
 
 static bool push(struct lexer *lx, struct token tok) {
@@ -46,16 +48,55 @@ static bool put_str(struct lexer *lx, const char *s) {
   return true;
 }
 
-static void end_word(struct lexer *lx) {
-  if (lx->in_word) {
-    lx->buf[lx->used++] = '\0';
-    lx->in_word = false;
+static void close_word(struct lexer *lx) {
+  lx->buf[lx->used++] = '\0';
+  lx->in_word = false;
+}
+
+static bool is_redirect(enum tok_type type) {
+  return type == TOK_OUT || type == TOK_APPEND || type == TOK_IN ||
+         type == TOK_ERR;
+}
+
+static bool expand_glob(struct lexer *lx) {
+  char *pattern = lx->tokens[lx->n - 1].text;
+  glob_t g;
+  if (glob(pattern, GLOB_NOCHECK, NULL, &g) != 0) {
+    fprintf(stderr, "%s: glob failed\n", pattern);
+    return false;
   }
+
+  bool target = lx->n >= 2 && is_redirect(lx->tokens[lx->n - 2].type);
+  if (target && g.gl_pathc > 1) {
+    fprintf(stderr, "%s: ambiguous redirect\n", pattern);
+    globfree(&g);
+    return false;
+  }
+
+  lx->n--;
+  lx->used = (size_t)(pattern - lx->buf);
+  bool ok = true;
+  for (size_t i = 0; ok && i < g.gl_pathc; i++) {
+    ok = put_str(lx, g.gl_pathv[i]);
+    if (ok)
+      close_word(lx);
+  }
+  globfree(&g);
+  return ok;
+}
+
+static bool end_word(struct lexer *lx) {
+  if (!lx->in_word)
+    return true;
+  close_word(lx);
+  if (!lx->has_glob)
+    return true;
+  lx->has_glob = false;
+  return expand_glob(lx);
 }
 
 static bool push_op(struct lexer *lx, enum tok_type type) {
-  end_word(lx);
-  return push(lx, CREATE_TOKEN(type, NULL));
+  return end_word(lx) && push(lx, CREATE_TOKEN(type, NULL));
 }
 
 static bool is_name_char(char c) {
@@ -71,7 +112,7 @@ int tokenize(const char *line, struct token *tokens, int max, char *buf,
     char c = line[i];
 
     if (c == ' ' || c == '\t') {
-      end_word(&lx);
+      ok = end_word(&lx);
     } else if (c == '>' && line[i + 1] == '>') {
       ok = push_op(&lx, TOK_APPEND);
       i++;
@@ -105,11 +146,12 @@ int tokenize(const char *line, struct token *tokens, int max, char *buf,
       if (value != NULL)
         ok = put_str(&lx, value);
     } else {
+      if (c == '*' || c == '?' || c == '[')
+        lx.has_glob = true;
       ok = put(&lx, c);
     }
   }
-  if (!ok)
+  if (!ok || !end_word(&lx))
     return -1;
-  end_word(&lx);
   return lx.n;
 }
