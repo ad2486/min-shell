@@ -15,5 +15,6 @@ struct cmd {
   char *err_file;
 };
 
-int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds);
+int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds,
+          bool *background);
 #endif

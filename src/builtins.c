@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "builtins.h"
+#include "jobs.h"
 
 struct builtin {
   const char *name;
@@ -68,8 +69,17 @@ static int builtin_cd(char **argv, int last_status) {
   return 0;
 }
 
-static const struct builtin builtins[] = {
-    {"pwd", builtin_pwd}, {"exit", builtin_exit}, {"cd", builtin_cd}};
+static int builtin_jobs(char **argv, int last_status) {
+  (void)argv;
+  (void)last_status;
+  jobs_print();
+  return 0;
+}
+
+static const struct builtin builtins[] = {{"pwd", builtin_pwd},
+                                          {"exit", builtin_exit},
+                                          {"cd", builtin_cd},
+                                          {"jobs", builtin_jobs}};
 
 int run_builtin(char **argv, int last_status) {
   for (size_t i = 0; i < sizeof builtins / sizeof builtins[0]; i++) {

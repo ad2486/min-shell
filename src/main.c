@@ -1,10 +1,12 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "builtins.h"
 #include "exec.h"
+#include "jobs.h"
 #include "lexer.h"
 #include "parser.h"
 
@@ -28,6 +30,7 @@ int main(void) {
   int interactive =
       isatty(STDIN_FILENO); // checks if the environment is a terminal
   char *line = NULL;
+  char *text = NULL;
   size_t cap = 0;
   int last_status = 0;
 
@@ -37,6 +40,7 @@ int main(void) {
   }
 
   while (1) {
+    jobs_reap();
     if (interactive) {
       printf(PROMPT);
       fflush(stdout);
@@ -53,6 +57,13 @@ int main(void) {
       line[numchar - 1] = '\0';
     }
 
+    free(text);
+    text = strdup(line);
+    if (text == NULL) {
+      perror("strdup");
+      continue;
+    }
+
     struct token tokens[MAX_ARGS];
     int n = tokenize(line, tokens, MAX_ARGS);
 
@@ -62,9 +73,18 @@ int main(void) {
     }
 
     struct cmd cmds[MAX_CMDS];
-    int ncmds = parse(tokens, n, cmds, MAX_CMDS);
+    bool background;
+    int ncmds = parse(tokens, n, cmds, MAX_CMDS, &background);
     if (ncmds < 0 || cmds[0].argv[0] == NULL)
       continue;
+
+    if (background) {
+      pid_t pid = run_background(cmds, ncmds);
+      if (pid > 0)
+        jobs_add(pid, text);
+      last_status = 0;
+      continue;
+    }
 
     if (ncmds == 1) {
       int b = run_builtin(cmds[0].argv, last_status);
@@ -76,7 +96,7 @@ int main(void) {
 
     if (interactive)
       set_sigint(SIG_IGN);
-    last_status = ncmds > 1 ? run_pipeline(cmds, ncmds) : run_command(&cmds[0]);
+    last_status = run_pipeline(cmds, ncmds);
     if (interactive) {
       set_sigint(on_sigint);
       if (last_status == 128 + SIGINT || last_status == 128 + SIGQUIT)
@@ -84,5 +104,6 @@ int main(void) {
     }
   }
   free(line);
+  free(text);
   return last_status;
 }

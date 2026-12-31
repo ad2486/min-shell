@@ -43,12 +43,13 @@ static void redirect(const char *path, int flags, int target_fd) {
   close(fd);
 }
 
-static void exec_child(struct cmd *cmd) {
+static void exec_child(struct cmd *cmd, bool background) {
   char path[PATH_MAX];
   const char *prog = cmd->argv[0];
 
-  signal(SIGINT, SIG_DFL);
-  signal(SIGQUIT, SIG_DFL);
+  void (*disposition)(int) = background ? SIG_IGN : SIG_DFL;
+  signal(SIGINT, disposition);
+  signal(SIGQUIT, disposition);
 
   if (cmd->in_file)
     redirect(cmd->in_file, O_RDONLY, STDIN_FILENO);
@@ -84,19 +85,7 @@ static int wait_status(pid_t pid) {
   return 1;
 }
 
-int run_command(struct cmd *cmd) {
-  pid_t pid = fork();
-  if (pid < 0) {
-    perror("fork");
-    return 1;
-  }
-  if (pid == 0)
-    exec_child(cmd);
-  return wait_status(pid);
-}
-
-int run_pipeline(struct cmd *cmds, int ncmds) {
-  pid_t pids[MAX_CMDS];
+static int spawn(struct cmd *cmds, int ncmds, bool background, pid_t *pids) {
   int started = 0;
   int prev_read = -1;
 
@@ -123,13 +112,15 @@ int run_pipeline(struct cmd *cmds, int ncmds) {
       if (prev_read != -1) {
         dup2(prev_read, STDIN_FILENO);
         close(prev_read);
+      } else if (background) {
+        redirect("/dev/null", O_RDONLY, STDIN_FILENO);
       }
       if (!last) {
         dup2(fds[1], STDOUT_FILENO);
         close(fds[0]);
         close(fds[1]);
       }
-      exec_child(&cmds[i]);
+      exec_child(&cmds[i], background);
     }
 
     pids[started++] = pid;
@@ -145,6 +136,12 @@ int run_pipeline(struct cmd *cmds, int ncmds) {
 
   if (prev_read != -1)
     close(prev_read);
+  return started;
+}
+
+int run_pipeline(struct cmd *cmds, int ncmds) {
+  pid_t pids[MAX_CMDS];
+  int started = spawn(cmds, ncmds, false, pids);
 
   int status = 1;
   for (int i = 0; i < started; i++) {
@@ -153,4 +150,10 @@ int run_pipeline(struct cmd *cmds, int ncmds) {
       status = s;
   }
   return status;
+}
+
+pid_t run_background(struct cmd *cmds, int ncmds) {
+  pid_t pids[MAX_CMDS];
+  int started = spawn(cmds, ncmds, true, pids);
+  return started > 0 ? pids[started - 1] : -1;
 }

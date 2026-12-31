@@ -8,6 +8,7 @@ enum tok_type {
   TOK_IN,
   TOK_ERR,
   TOK_PIPE,
+  TOK_BG,
 };
 
 struct token {
