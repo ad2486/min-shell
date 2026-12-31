@@ -44,7 +44,7 @@ int main(void) {
     if (ncmds < 0 || cmds[0].argv[0] == NULL)
       continue;
     if (ncmds > 1) {
-      printf("pipeline com %d comandos\n", ncmds);
+      last_status = run_pipeline(cmds, ncmds);
       continue;
     }
 

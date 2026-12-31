@@ -67,6 +67,19 @@ static void exec_child(struct cmd *cmd) {
   _exit(127);
 }
 
+static int wait_status(pid_t pid) {
+  int status;
+  if (waitpid(pid, &status, 0) < 0) {
+    perror("waitpid");
+    return 1;
+  }
+  if (WIFEXITED(status))
+    return WEXITSTATUS(status);
+  if (WIFSIGNALED(status))
+    return 128 + WTERMSIG(status);
+  return 1;
+}
+
 int run_command(struct cmd *cmd) {
   pid_t pid = fork();
   if (pid < 0) {
@@ -75,15 +88,65 @@ int run_command(struct cmd *cmd) {
   }
   if (pid == 0)
     exec_child(cmd);
-  int status;
-  if (waitpid(pid, &status, 0) < 0) {
-    perror("waitpid");
-    return 1;
+  return wait_status(pid);
+}
+
+int run_pipeline(struct cmd *cmds, int ncmds) {
+  pid_t pids[MAX_CMDS];
+  int started = 0;
+  int prev_read = -1;
+
+  for (int i = 0; i < ncmds; i++) {
+    bool last = (i == ncmds - 1);
+    int fds[2];
+
+    if (!last && pipe(fds) < 0) {
+      perror("pipe");
+      break;
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+      perror("fork");
+      if (!last) {
+        close(fds[0]);
+        close(fds[1]);
+      }
+      break;
+    }
+
+    if (pid == 0) {
+      if (prev_read != -1) {
+        dup2(prev_read, STDIN_FILENO);
+        close(prev_read);
+      }
+      if (!last) {
+        dup2(fds[1], STDOUT_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+      }
+      exec_child(&cmds[i]);
+    }
+
+    pids[started++] = pid;
+    if (prev_read != -1)
+      close(prev_read);
+    if (last) {
+      prev_read = -1;
+    } else {
+      close(fds[1]);
+      prev_read = fds[0];
+    }
   }
-  if (WIFEXITED(status)) {
-    return WEXITSTATUS(status);
-  } else if (WIFSIGNALED(status)) {
-    return 128 + WTERMSIG(status);
+
+  if (prev_read != -1)
+    close(prev_read);
+
+  int status = 1;
+  for (int i = 0; i < started; i++) {
+    int s = wait_status(pids[i]);
+    if (i == ncmds - 1)
+      status = s;
   }
-  return 1;
+  return status;
 }
