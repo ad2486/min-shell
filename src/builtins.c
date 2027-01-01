@@ -81,6 +81,13 @@ static const struct builtin builtins[] = {{"pwd", builtin_pwd},
                                           {"cd", builtin_cd},
                                           {"jobs", builtin_jobs}};
 
+bool is_builtin(const char *name) {
+  for (size_t i = 0; i < sizeof builtins / sizeof builtins[0]; i++)
+    if (strcmp(name, builtins[i].name) == 0)
+      return true;
+  return false;
+}
+
 int run_builtin(char **argv, int last_status) {
   for (size_t i = 0; i < sizeof builtins / sizeof builtins[0]; i++) {
     if (strcmp(argv[0], builtins[i].name) == 0) {

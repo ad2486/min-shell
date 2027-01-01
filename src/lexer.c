@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
+#include "jobs.h"
 #include "lexer.h"
 
 struct lexer {
@@ -110,12 +112,58 @@ static bool is_name_char(char c) {
   return isalnum((unsigned char)c) || c == '_';
 }
 
+static bool put_value(struct lexer *lx, const char *s, bool split) {
+  for (; *s != '\0'; s++) {
+    bool blank = *s == ' ' || *s == '\t' || *s == '\n';
+    if (!(split && blank ? end_word(lx) : put(lx, *s)))
+      return false;
+  }
+  return true;
+}
+
+static int expand(struct lexer *lx, const char *p, bool split,
+                  int last_status) {
+  char num[32] = "";
+  char name[256];
+  const char *value = num;
+  int used = 1;
+
+  if (p[1] == '?') {
+    snprintf(num, sizeof num, "%d", last_status);
+  } else if (p[1] == '$') {
+    snprintf(num, sizeof num, "%d", (int)getpid());
+  } else if (p[1] == '!') {
+    if (jobs_last_pid() > 0)
+      snprintf(num, sizeof num, "%d", (int)jobs_last_pid());
+  } else {
+    bool braces = p[1] == '{';
+    const char *start = p + 1 + braces;
+    size_t len = 0;
+    while (is_name_char(start[len]))
+      len++;
+    bool valid = len > 0 && !isdigit((unsigned char)start[0]);
+    if (braces && (!valid || start[len] != '}')) {
+      fprintf(stderr, "bad substitution\n");
+      return -1;
+    }
+    if (!valid)
+      return 0;
+    snprintf(name, sizeof name, "%.*s", (int)len, start);
+    value = getenv(name);
+    used = (int)len + 2 * braces;
+  }
+  if (value != NULL && !put_value(lx, value, split))
+    return -1;
+  return used;
+}
+
 int tokenize(const char *line, int *pos, struct token *tokens, int max,
              char *buf, size_t bufsize, int last_status) {
   struct lexer lx = {.tokens = tokens, .max = max, .buf = buf, .size = bufsize};
   bool ok = true;
   char quote = 0;
   bool stop = false;
+  int used;
   int i;
 
   for (i = *pos; ok && !stop && line[i] != '\0'; i++) {
@@ -128,24 +176,10 @@ int tokenize(const char *line, int *pos, struct token *tokens, int max,
     } else if (quote == '"' && c == '\\' && line[i + 1] != '\0' &&
                strchr("\"\\$", line[i + 1]) != NULL) {
       ok = put(&lx, line[++i]);
-    } else if (c == '$' && line[i + 1] == '?') {
-      char num[16];
-      snprintf(num, sizeof num, "%d", last_status);
-      ok = put_str(&lx, num);
-      i++;
-    } else if (c == '$' && is_name_char(line[i + 1]) &&
-               !isdigit((unsigned char)line[i + 1])) {
-      char name[256];
-      size_t len = 0;
-      while (is_name_char(line[i + 1])) {
-        if (len < sizeof name - 1)
-          name[len++] = line[i + 1];
-        i++;
-      }
-      name[len] = '\0';
-      const char *value = getenv(name);
-      if (value != NULL)
-        ok = put_str(&lx, value);
+    } else if (c == '$' &&
+               (used = expand(&lx, &line[i], quote == 0, last_status)) != 0) {
+      ok = used > 0;
+      i += used;
     } else if (quote != 0) {
       ok = put(&lx, c);
     } else if (c == '\'' || c == '"') {

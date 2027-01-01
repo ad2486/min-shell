@@ -13,8 +13,12 @@ struct job {
 };
 
 static struct job jobs[MAX_JOBS];
+static pid_t last_pid;
+
+pid_t jobs_last_pid(void) { return last_pid; }
 
 void jobs_add(pid_t pid, const char *text, size_t len) {
+  last_pid = pid;
   for (int i = 0; i < MAX_JOBS; i++) {
     if (jobs[i].pid == 0) {
       jobs[i].pid = pid;

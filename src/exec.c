@@ -7,6 +7,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "builtins.h"
 #include "exec.h"
 
 static int find_in_path(const char *cmd, char *out, size_t size) {
@@ -33,14 +34,47 @@ static int find_in_path(const char *cmd, char *out, size_t size) {
   return status;
 }
 
-static void redirect(const char *path, int flags, int target_fd) {
+static bool redirect(const char *path, int flags, int target_fd) {
   int fd = open(path, flags, 0644);
   if (fd < 0) {
     perror(path);
-    _exit(1);
+    return false;
   }
   dup2(fd, target_fd);
   close(fd);
+  return true;
+}
+
+static bool apply_redirects(struct cmd *cmd) {
+  if (cmd->in_file && !redirect(cmd->in_file, O_RDONLY, STDIN_FILENO))
+    return false;
+  if (cmd->out_file &&
+      !redirect(cmd->out_file,
+                O_WRONLY | O_CREAT | (cmd->append ? O_APPEND : O_TRUNC),
+                STDOUT_FILENO))
+    return false;
+  if (cmd->err_file &&
+      !redirect(cmd->err_file, O_WRONLY | O_CREAT | O_TRUNC, STDERR_FILENO))
+    return false;
+  return true;
+}
+
+int run_builtin_cmd(struct cmd *cmd, int last_status) {
+  int saved[3];
+  fflush(NULL);
+  for (int fd = 0; fd < 3; fd++)
+    saved[fd] = fcntl(fd, F_DUPFD_CLOEXEC, 10);
+
+  int status = apply_redirects(cmd) ? run_builtin(cmd->argv, last_status) : 1;
+
+  fflush(NULL);
+  for (int fd = 0; fd < 3; fd++) {
+    if (saved[fd] >= 0) {
+      dup2(saved[fd], fd);
+      close(saved[fd]);
+    }
+  }
+  return status;
 }
 
 static void exec_child(struct cmd *cmd, bool background) {
@@ -51,14 +85,8 @@ static void exec_child(struct cmd *cmd, bool background) {
   signal(SIGINT, disposition);
   signal(SIGQUIT, disposition);
 
-  if (cmd->in_file)
-    redirect(cmd->in_file, O_RDONLY, STDIN_FILENO);
-  if (cmd->out_file)
-    redirect(cmd->out_file,
-             O_WRONLY | O_CREAT | (cmd->append ? O_APPEND : O_TRUNC),
-             STDOUT_FILENO);
-  if (cmd->err_file)
-    redirect(cmd->err_file, O_WRONLY | O_CREAT | O_TRUNC, STDERR_FILENO);
+  if (!apply_redirects(cmd))
+    _exit(1);
 
   if (strchr(cmd->argv[0], '/') == NULL) {
     if (find_in_path(cmd->argv[0], path, sizeof path) != 0) {

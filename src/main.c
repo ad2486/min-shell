@@ -28,11 +28,8 @@ static int run_segment(struct token *tokens, int n, const char *text,
     return 0;
   }
 
-  if (ncmds == 1) {
-    int b = run_builtin(cmds[0].argv, last_status);
-    if (b != -1)
-      return b;
-  }
+  if (ncmds == 1 && is_builtin(cmds[0].argv[0]))
+    return run_builtin_cmd(&cmds[0], last_status);
 
   if (interactive)
     signal(SIGINT, SIG_IGN);
