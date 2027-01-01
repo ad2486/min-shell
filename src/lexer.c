@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "lexer.h"
 
@@ -27,12 +28,18 @@ static bool push(struct lexer *lx, struct token tok) {
   return true;
 }
 
+static bool start_word(struct lexer *lx) {
+  if (lx->in_word)
+    return true;
+  if (!push(lx, CREATE_TOKEN(TOK_WORD, &lx->buf[lx->used])))
+    return false;
+  lx->in_word = true;
+  return true;
+}
+
 static bool put(struct lexer *lx, char c) {
-  if (!lx->in_word) {
-    if (!push(lx, CREATE_TOKEN(TOK_WORD, &lx->buf[lx->used])))
-      return false;
-    lx->in_word = true;
-  }
+  if (!start_word(lx))
+    return false;
   if (lx->used + 1 >= lx->size) {
     fprintf(stderr, "line too long\n");
     return false;
@@ -107,26 +114,18 @@ int tokenize(const char *line, struct token *tokens, int max, char *buf,
              size_t bufsize, int last_status) {
   struct lexer lx = {.tokens = tokens, .max = max, .buf = buf, .size = bufsize};
   bool ok = true;
+  char quote = 0;
 
   for (int i = 0; ok && line[i] != '\0'; i++) {
     char c = line[i];
 
-    if (c == ' ' || c == '\t') {
-      ok = end_word(&lx);
-    } else if (c == '>' && line[i + 1] == '>') {
-      ok = push_op(&lx, TOK_APPEND);
-      i++;
-    } else if (c == '>') {
-      ok = push_op(&lx, TOK_OUT);
-    } else if (c == '<') {
-      ok = push_op(&lx, TOK_IN);
-    } else if (c == '2' && !lx.in_word && line[i + 1] == '>') {
-      ok = push_op(&lx, TOK_ERR);
-      i++;
-    } else if (c == '|') {
-      ok = push_op(&lx, TOK_PIPE);
-    } else if (c == '&') {
-      ok = push_op(&lx, TOK_BG);
+    if (quote == '\'' && c != '\'') {
+      ok = put(&lx, c);
+    } else if (quote != 0 && c == quote) {
+      quote = 0;
+    } else if (quote == '"' && c == '\\' && line[i + 1] != '\0' &&
+               strchr("\"\\$", line[i + 1]) != NULL) {
+      ok = put(&lx, line[++i]);
     } else if (c == '$' && line[i + 1] == '?') {
       char num[16];
       snprintf(num, sizeof num, "%d", last_status);
@@ -145,11 +144,38 @@ int tokenize(const char *line, struct token *tokens, int max, char *buf,
       const char *value = getenv(name);
       if (value != NULL)
         ok = put_str(&lx, value);
+    } else if (quote != 0) {
+      ok = put(&lx, c);
+    } else if (c == '\'' || c == '"') {
+      quote = c;
+      ok = start_word(&lx);
+    } else if (c == '\\' && line[i + 1] != '\0') {
+      ok = put(&lx, line[++i]);
+    } else if (c == ' ' || c == '\t') {
+      ok = end_word(&lx);
+    } else if (c == '>' && line[i + 1] == '>') {
+      ok = push_op(&lx, TOK_APPEND);
+      i++;
+    } else if (c == '>') {
+      ok = push_op(&lx, TOK_OUT);
+    } else if (c == '<') {
+      ok = push_op(&lx, TOK_IN);
+    } else if (c == '2' && !lx.in_word && line[i + 1] == '>') {
+      ok = push_op(&lx, TOK_ERR);
+      i++;
+    } else if (c == '|') {
+      ok = push_op(&lx, TOK_PIPE);
+    } else if (c == '&') {
+      ok = push_op(&lx, TOK_BG);
     } else {
       if (c == '*' || c == '?' || c == '[')
         lx.has_glob = true;
       ok = put(&lx, c);
     }
+  }
+  if (ok && quote != 0) {
+    fprintf(stderr, "unterminated quote\n");
+    ok = false;
   }
   if (!ok || !end_word(&lx))
     return -1;
