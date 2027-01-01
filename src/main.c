@@ -1,60 +1,31 @@
 #include <signal.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <unistd.h>
 
 #include "builtins.h"
 #include "exec.h"
+#include "input.h"
 #include "jobs.h"
 #include "lexer.h"
 #include "parser.h"
 
-#define PROMPT "adsh> "
 #define WORDS_SIZE 8192
-
-static void on_sigint(int sig) {
-  (void)sig;
-  ssize_t r = write(STDOUT_FILENO, "\n" PROMPT, sizeof("\n" PROMPT) - 1);
-  (void)r;
-}
-
-static void set_sigint(void (*handler)(int)) {
-  struct sigaction sa = {0};
-  sa.sa_handler = handler;
-  sa.sa_flags = SA_RESTART;
-  sigemptyset(&sa.sa_mask);
-  sigaction(SIGINT, &sa, NULL);
-}
 
 int main(void) {
   int interactive =
       isatty(STDIN_FILENO); // checks if the environment is a terminal
-  char *line = NULL;
-  size_t cap = 0;
   int last_status = 0;
 
-  if (interactive) {
-    set_sigint(on_sigint);
+  input_init(interactive);
+  if (interactive)
     signal(SIGQUIT, SIG_IGN);
-  }
 
   while (1) {
     jobs_reap();
-    if (interactive) {
-      printf(PROMPT);
-      fflush(stdout);
-    }
 
-    ssize_t numchar = getline(&line, &cap, stdin);
-    if (numchar == -1) {
-      if (interactive)
-        printf("\n");
+    const char *line = input_read();
+    if (line == NULL)
       break;
-    }
-
-    if (numchar > 0 && line[numchar - 1] == '\n') {
-      line[numchar - 1] = '\0';
-    }
 
     struct token tokens[MAX_ARGS];
     char words[WORDS_SIZE];
@@ -85,14 +56,11 @@ int main(void) {
     }
 
     if (interactive)
-      set_sigint(SIG_IGN);
+      signal(SIGINT, SIG_IGN);
     last_status = run_pipeline(cmds, ncmds);
-    if (interactive) {
-      set_sigint(on_sigint);
-      if (last_status == 128 + SIGINT || last_status == 128 + SIGQUIT)
-        printf("\n");
-    }
+    if (interactive &&
+        (last_status == 128 + SIGINT || last_status == 128 + SIGQUIT))
+      printf("\n");
   }
-  free(line);
   return last_status;
 }
