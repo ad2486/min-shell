@@ -48,6 +48,12 @@ int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds,
       continue;
     }
 
+    if (type == TOK_ERR_OUT) {
+      cmd->err_to_out = true;
+      cmd->err_first = cmd->out_file == NULL;
+      continue;
+    }
+
     if (i + 1 >= quantity || tokens[i + 1].type != TOK_WORD) {
       static const char *ops[] = {"", ">", ">>", "<", "2>"};
       fprintf(stderr, "syntax error near '%s'\n", ops[type]);
@@ -70,6 +76,7 @@ int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds,
       cmd->err_file = file;
       break;
     case TOK_WORD:
+    case TOK_ERR_OUT:
     case TOK_PIPE:
     case TOK_BG:
     case TOK_SEMI:

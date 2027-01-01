@@ -13,6 +13,8 @@ struct cmd {
   char *out_file;
   bool append;
   char *err_file;
+  bool err_to_out;
+  bool err_first;
 };
 
 int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds,

@@ -196,6 +196,10 @@ int tokenize(const char *line, int *pos, struct token *tokens, int max,
       ok = push_op(&lx, TOK_OUT);
     } else if (c == '<') {
       ok = push_op(&lx, TOK_IN);
+    } else if (c == '2' && !lx.in_word &&
+               strncmp(&line[i + 1], ">&1", 3) == 0) {
+      ok = push_op(&lx, TOK_ERR_OUT);
+      i += 3;
     } else if (c == '2' && !lx.in_word && line[i + 1] == '>') {
       ok = push_op(&lx, TOK_ERR);
       i++;

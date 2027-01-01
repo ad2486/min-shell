@@ -47,6 +47,8 @@ static bool redirect(const char *path, int flags, int target_fd) {
 }
 
 static bool apply_redirects(struct cmd *cmd) {
+  if (cmd->err_to_out && cmd->err_first)
+    dup2(STDOUT_FILENO, STDERR_FILENO);
   if (cmd->in_file && !redirect(cmd->in_file, O_RDONLY, STDIN_FILENO))
     return false;
   if (cmd->out_file &&
@@ -57,6 +59,8 @@ static bool apply_redirects(struct cmd *cmd) {
   if (cmd->err_file &&
       !redirect(cmd->err_file, O_WRONLY | O_CREAT | O_TRUNC, STDERR_FILENO))
     return false;
+  if (cmd->err_to_out && !cmd->err_first)
+    dup2(STDOUT_FILENO, STDERR_FILENO);
   return true;
 }
 
