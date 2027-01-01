@@ -72,6 +72,9 @@ int parse(struct token *tokens, int quantity, struct cmd *cmds, int max_cmds,
     case TOK_WORD:
     case TOK_PIPE:
     case TOK_BG:
+    case TOK_SEMI:
+    case TOK_AND:
+    case TOK_OR:
       break;
     }
   }

@@ -14,11 +14,11 @@ struct job {
 
 static struct job jobs[MAX_JOBS];
 
-void jobs_add(pid_t pid, const char *text) {
+void jobs_add(pid_t pid, const char *text, size_t len) {
   for (int i = 0; i < MAX_JOBS; i++) {
     if (jobs[i].pid == 0) {
       jobs[i].pid = pid;
-      jobs[i].text = strdup(text);
+      jobs[i].text = strndup(text, len);
       fprintf(stderr, "[%d] %d\n", i + 1, (int)pid);
       return;
     }

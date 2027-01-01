@@ -88,6 +88,7 @@ static int wait_status(pid_t pid) {
 static int spawn(struct cmd *cmds, int ncmds, bool background, pid_t *pids) {
   int started = 0;
   int prev_read = -1;
+  fflush(NULL);
 
   for (int i = 0; i < ncmds; i++) {
     bool last = (i == ncmds - 1);

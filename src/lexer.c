@@ -110,13 +110,15 @@ static bool is_name_char(char c) {
   return isalnum((unsigned char)c) || c == '_';
 }
 
-int tokenize(const char *line, struct token *tokens, int max, char *buf,
-             size_t bufsize, int last_status) {
+int tokenize(const char *line, int *pos, struct token *tokens, int max,
+             char *buf, size_t bufsize, int last_status) {
   struct lexer lx = {.tokens = tokens, .max = max, .buf = buf, .size = bufsize};
   bool ok = true;
   char quote = 0;
+  bool stop = false;
+  int i;
 
-  for (int i = 0; ok && line[i] != '\0'; i++) {
+  for (i = *pos; ok && !stop && line[i] != '\0'; i++) {
     char c = line[i];
 
     if (quote == '\'' && c != '\'') {
@@ -163,10 +165,22 @@ int tokenize(const char *line, struct token *tokens, int max, char *buf,
     } else if (c == '2' && !lx.in_word && line[i + 1] == '>') {
       ok = push_op(&lx, TOK_ERR);
       i++;
+    } else if (c == '|' && line[i + 1] == '|') {
+      ok = push_op(&lx, TOK_OR);
+      i++;
+      stop = true;
     } else if (c == '|') {
       ok = push_op(&lx, TOK_PIPE);
+    } else if (c == '&' && line[i + 1] == '&') {
+      ok = push_op(&lx, TOK_AND);
+      i++;
+      stop = true;
     } else if (c == '&') {
       ok = push_op(&lx, TOK_BG);
+      stop = true;
+    } else if (c == ';') {
+      ok = push_op(&lx, TOK_SEMI);
+      stop = true;
     } else {
       if (c == '*' || c == '?' || c == '[')
         lx.has_glob = true;
@@ -177,6 +191,7 @@ int tokenize(const char *line, struct token *tokens, int max, char *buf,
     fprintf(stderr, "unterminated quote\n");
     ok = false;
   }
+  *pos = i;
   if (!ok || !end_word(&lx))
     return -1;
   return lx.n;

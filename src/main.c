@@ -11,6 +11,90 @@
 
 #define WORDS_SIZE 8192
 
+static int run_segment(struct token *tokens, int n, const char *text,
+                       size_t len, int last_status, bool interactive) {
+  struct cmd cmds[MAX_CMDS];
+  bool background;
+  int ncmds = parse(tokens, n, cmds, MAX_CMDS, &background);
+  if (ncmds < 0)
+    return -1;
+  if (cmds[0].argv[0] == NULL)
+    return last_status;
+
+  if (background) {
+    pid_t pid = run_background(cmds, ncmds);
+    if (pid > 0)
+      jobs_add(pid, text, len);
+    return 0;
+  }
+
+  if (ncmds == 1) {
+    int b = run_builtin(cmds[0].argv, last_status);
+    if (b != -1)
+      return b;
+  }
+
+  if (interactive)
+    signal(SIGINT, SIG_IGN);
+  int status = run_pipeline(cmds, ncmds);
+  if (interactive && (status == 128 + SIGINT || status == 128 + SIGQUIT))
+    printf("\n");
+  return status;
+}
+
+static const char *op_name(enum tok_type type) {
+  return type == TOK_AND ? "&&" : type == TOK_OR ? "||" : ";";
+}
+
+static bool run_line(const char *line, int *last_status, bool interactive,
+                     bool dry) {
+  int pos = 0;
+  enum tok_type op = TOK_SEMI;
+  while (1) {
+    while (line[pos] == ' ' || line[pos] == '\t')
+      pos++;
+    int start = pos;
+
+    struct token tokens[MAX_ARGS];
+    char words[WORDS_SIZE];
+    int n = tokenize(line, &pos, tokens, MAX_ARGS, words, sizeof words,
+                     *last_status);
+    if (n < 0)
+      return false;
+
+    enum tok_type next = TOK_SEMI;
+    bool has_sep = n > 0 && (tokens[n - 1].type == TOK_SEMI ||
+                             tokens[n - 1].type == TOK_AND ||
+                             tokens[n - 1].type == TOK_OR);
+    if (has_sep)
+      next = tokens[--n].type;
+
+    if (n == 0) {
+      if (!has_sep && op == TOK_SEMI)
+        return true;
+      fprintf(stderr, "syntax error near '%s'\n", op_name(has_sep ? next : op));
+      return false;
+    }
+
+    if (dry) {
+      struct cmd cmds[MAX_CMDS];
+      bool background;
+      if (parse(tokens, n, cmds, MAX_CMDS, &background) < 0)
+        return false;
+    } else if (op == TOK_SEMI || (op == TOK_AND && *last_status == 0) ||
+               (op == TOK_OR && *last_status != 0)) {
+      int status = run_segment(tokens, n, line + start, (size_t)(pos - start),
+                               *last_status, interactive);
+      if (status < 0)
+        return false;
+      *last_status = status;
+      if (status == 128 + SIGINT)
+        return false;
+    }
+    op = next;
+  }
+}
+
 int main(void) {
   int interactive =
       isatty(STDIN_FILENO); // checks if the environment is a terminal
@@ -27,40 +111,8 @@ int main(void) {
     if (line == NULL)
       break;
 
-    struct token tokens[MAX_ARGS];
-    char words[WORDS_SIZE];
-    int n = tokenize(line, tokens, MAX_ARGS, words, sizeof words, last_status);
-    if (n < 0)
-      continue;
-
-    struct cmd cmds[MAX_CMDS];
-    bool background;
-    int ncmds = parse(tokens, n, cmds, MAX_CMDS, &background);
-    if (ncmds < 0 || cmds[0].argv[0] == NULL)
-      continue;
-
-    if (background) {
-      pid_t pid = run_background(cmds, ncmds);
-      if (pid > 0)
-        jobs_add(pid, line);
-      last_status = 0;
-      continue;
-    }
-
-    if (ncmds == 1) {
-      int b = run_builtin(cmds[0].argv, last_status);
-      if (b != -1) {
-        last_status = b;
-        continue;
-      }
-    }
-
-    if (interactive)
-      signal(SIGINT, SIG_IGN);
-    last_status = run_pipeline(cmds, ncmds);
-    if (interactive &&
-        (last_status == 128 + SIGINT || last_status == 128 + SIGQUIT))
-      printf("\n");
+    if (run_line(line, &last_status, interactive, true))
+      run_line(line, &last_status, interactive, false);
   }
   return last_status;
 }

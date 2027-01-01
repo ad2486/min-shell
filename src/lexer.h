@@ -9,6 +9,9 @@ enum tok_type {
   TOK_ERR,
   TOK_PIPE,
   TOK_BG,
+  TOK_SEMI,
+  TOK_AND,
+  TOK_OR,
 };
 
 struct token {
@@ -21,6 +24,6 @@ struct token {
 
 #include <stddef.h>
 
-int tokenize(const char *line, struct token *tokens, int max, char *buf,
-             size_t bufsize, int last_status);
+int tokenize(const char *line, int *pos, struct token *tokens, int max,
+             char *buf, size_t bufsize, int last_status);
 #endif
