@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #include "input.h"
 
@@ -13,6 +14,7 @@
 #define HISTORY_SIZE 1000
 
 static bool use_editline;
+static pid_t owner;
 static EditLine *el;
 static History *hist;
 static char history_path[PATH_MAX];
@@ -35,6 +37,8 @@ static void on_sigint(int sig) {
 }
 
 static void input_end(void) {
+  if (getpid() != owner)
+    return;
   HistEvent ev;
   if (history_path[0] != '\0')
     history(hist, &ev, H_SAVE, history_path);
@@ -67,6 +71,7 @@ void input_init(bool interactive) {
     else
       history(hist, &ev, H_LOAD, history_path);
   }
+  owner = getpid();
   atexit(input_end);
 }
 

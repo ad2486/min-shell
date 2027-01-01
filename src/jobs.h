@@ -13,5 +13,6 @@ void jobs_reap(void);
 void jobs_print(void);
 int jobs_fg(char **argv);
 int jobs_bg(char **argv);
+int jobs_kill(char **argv);
 pid_t jobs_last_pid(void);
 #endif

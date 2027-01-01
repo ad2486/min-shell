@@ -192,6 +192,18 @@ void jobs_print(void) {
              text_of(&jobs[i]));
 }
 
+static int find_job(const char *spec, const char *name) {
+  const char *s = spec[0] == '%' ? spec + 1 : spec;
+  char *end;
+  long n = strtol(s, &end, 10);
+  if (*s == '\0' || *end != '\0' || n < 1 || n > MAX_JOBS ||
+      jobs[n - 1].npids == 0) {
+    fprintf(stderr, "%s: %s: no such job\n", name, spec);
+    return -1;
+  }
+  return (int)n - 1;
+}
+
 static int pick(char **argv, const char *name) {
   if (!job_control) {
     fprintf(stderr, "%s: no job control\n", name);
@@ -207,15 +219,7 @@ static int pick(char **argv, const char *name) {
       fprintf(stderr, "%s: no current job\n", name);
     return best;
   }
-  const char *s = argv[1][0] == '%' ? argv[1] + 1 : argv[1];
-  char *end;
-  long n = strtol(s, &end, 10);
-  if (*s == '\0' || *end != '\0' || n < 1 || n > MAX_JOBS ||
-      jobs[n - 1].npids == 0) {
-    fprintf(stderr, "%s: %s: no such job\n", name, argv[1]);
-    return -1;
-  }
-  return (int)n - 1;
+  return find_job(argv[1], name);
 }
 
 int jobs_fg(char **argv) {
@@ -242,4 +246,81 @@ int jobs_bg(char **argv) {
   kill(-j->pids[0], SIGCONT);
   printf("[%d]+ %s\n", i + 1, text_of(j));
   return 0;
+}
+
+static int parse_signal(const char *s) {
+  static const struct {
+    const char *name;
+    int sig;
+  } names[] = {{"HUP", SIGHUP},   {"INT", SIGINT},   {"QUIT", SIGQUIT},
+               {"KILL", SIGKILL}, {"TERM", SIGTERM}, {"STOP", SIGSTOP},
+               {"CONT", SIGCONT}, {"TSTP", SIGTSTP}, {"USR1", SIGUSR1},
+               {"USR2", SIGUSR2}};
+  if (strncmp(s, "SIG", 3) == 0)
+    s += 3;
+  char *end;
+  long n = strtol(s, &end, 10);
+  if (*s != '\0' && *end == '\0')
+    return n >= 0 && n < NSIG ? (int)n : -1;
+  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+    if (strcmp(s, names[i].name) == 0)
+      return names[i].sig;
+  return -1;
+}
+
+static int signal_job(struct job *j, int sig) {
+  int status = 0;
+  if (job_control) {
+    if (kill(-j->pids[0], sig) < 0)
+      status = 1;
+    if (j->stopped && sig != SIGKILL && sig != SIGCONT)
+      kill(-j->pids[0], SIGCONT);
+  } else {
+    for (int k = 0; k < j->npids; k++)
+      if (!j->done[k] && kill(j->pids[k], sig) < 0)
+        status = 1;
+  }
+  if (status != 0)
+    perror("kill");
+  return status;
+}
+
+int jobs_kill(char **argv) {
+  int sig = SIGTERM;
+  int i = 1;
+  if (argv[1] != NULL && argv[1][0] == '-' && argv[1][1] != '\0') {
+    bool with_s = strcmp(argv[1], "-s") == 0 && argv[2] != NULL;
+    const char *name = with_s ? argv[2] : argv[1] + 1;
+    sig = parse_signal(name);
+    if (sig < 0) {
+      fprintf(stderr, "kill: %s: invalid signal\n", name);
+      return 1;
+    }
+    i = with_s ? 3 : 2;
+  }
+  if (argv[i] == NULL) {
+    fprintf(stderr, "usage: kill [-signal] pid | %%job ...\n");
+    return 1;
+  }
+
+  int status = 0;
+  for (; argv[i] != NULL; i++) {
+    if (argv[i][0] == '%') {
+      int idx = find_job(argv[i], "kill");
+      if (idx < 0 || signal_job(&jobs[idx], sig) != 0)
+        status = 1;
+      continue;
+    }
+    char *end;
+    long pid = strtol(argv[i], &end, 10);
+    if (argv[i][0] == '\0' || *end != '\0') {
+      fprintf(stderr, "kill: %s: arguments must be process or job IDs\n",
+              argv[i]);
+      status = 1;
+    } else if (kill((pid_t)pid, sig) < 0) {
+      perror("kill");
+      status = 1;
+    }
+  }
+  return status;
 }

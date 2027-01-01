@@ -80,7 +80,6 @@ int run_builtin_cmd(struct cmd *cmd, int last_status) {
 
 static void exec_child(struct cmd *cmd, bool background) {
   char path[PATH_MAX];
-  const char *prog = cmd->argv[0];
 
   void (*disposition)(int) = background && !job_control ? SIG_IGN : SIG_DFL;
   signal(SIGINT, disposition);
@@ -92,14 +91,29 @@ static void exec_child(struct cmd *cmd, bool background) {
   if (!apply_redirects(cmd))
     _exit(1);
 
-  if (strchr(cmd->argv[0], '/') == NULL) {
-    if (find_in_path(cmd->argv[0], path, sizeof path) != 0) {
-      fprintf(stderr, "%s: command not found\n", cmd->argv[0]);
+  int nassign = count_assignments(cmd->argv);
+  for (int i = 0; i < nassign; i++)
+    apply_assignment(cmd->argv[i]);
+  char **argv = cmd->argv + nassign;
+  if (argv[0] == NULL)
+    _exit(0);
+
+  if (is_builtin(argv[0])) {
+    job_control = false;
+    int status = run_builtin(argv, 0);
+    fflush(NULL);
+    _exit(status);
+  }
+
+  const char *prog = argv[0];
+  if (strchr(argv[0], '/') == NULL) {
+    if (find_in_path(argv[0], path, sizeof path) != 0) {
+      fprintf(stderr, "%s: command not found\n", argv[0]);
       _exit(127);
     }
     prog = path;
   }
-  execv(prog, cmd->argv);
+  execv(prog, argv);
   perror(prog);
   _exit(127);
 }

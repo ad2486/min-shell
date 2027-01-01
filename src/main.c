@@ -21,6 +21,15 @@ static int run_segment(struct token *tokens, int n, const char *text,
   if (cmds[0].argv[0] == NULL)
     return last_status;
 
+  if (ncmds == 1 && !background) {
+    int nassign = count_assignments(cmds[0].argv);
+    if (cmds[0].argv[nassign] == NULL) {
+      for (int i = 0; i < nassign; i++)
+        apply_assignment(cmds[0].argv[i]);
+      return 0;
+    }
+  }
+
   if (background)
     return run_background(cmds, ncmds, text, len);
 
