@@ -9,6 +9,7 @@
 
 #include "builtins.h"
 #include "exec.h"
+#include "jobs.h"
 
 static int find_in_path(const char *cmd, char *out, size_t size) {
   char *path_dup;
@@ -81,9 +82,12 @@ static void exec_child(struct cmd *cmd, bool background) {
   char path[PATH_MAX];
   const char *prog = cmd->argv[0];
 
-  void (*disposition)(int) = background ? SIG_IGN : SIG_DFL;
+  void (*disposition)(int) = background && !job_control ? SIG_IGN : SIG_DFL;
   signal(SIGINT, disposition);
   signal(SIGQUIT, disposition);
+  signal(SIGTSTP, SIG_DFL);
+  signal(SIGTTIN, SIG_DFL);
+  signal(SIGTTOU, SIG_DFL);
 
   if (!apply_redirects(cmd))
     _exit(1);
@@ -137,11 +141,16 @@ static int spawn(struct cmd *cmds, int ncmds, bool background, pid_t *pids) {
       break;
     }
 
+    if (job_control)
+      setpgid(pid == 0 ? 0 : pid, started == 0 ? 0 : pids[0]);
+
     if (pid == 0) {
+      if (job_control && !background)
+        tcsetpgrp(STDIN_FILENO, getpgrp());
       if (prev_read != -1) {
         dup2(prev_read, STDIN_FILENO);
         close(prev_read);
-      } else if (background) {
+      } else if (background && !job_control) {
         redirect("/dev/null", O_RDONLY, STDIN_FILENO);
       }
       if (!last) {
@@ -168,21 +177,27 @@ static int spawn(struct cmd *cmds, int ncmds, bool background, pid_t *pids) {
   return started;
 }
 
-int run_pipeline(struct cmd *cmds, int ncmds) {
+int run_pipeline(struct cmd *cmds, int ncmds, const char *text, size_t len) {
   pid_t pids[MAX_CMDS];
   int started = spawn(cmds, ncmds, false, pids);
+  if (started == 0)
+    return 1;
 
+  int idx = jobs_add(pids, started, false, text, len);
   int status = 1;
-  for (int i = 0; i < started; i++) {
-    int s = wait_status(pids[i]);
-    if (i == ncmds - 1)
-      status = s;
+  if (idx >= 0) {
+    status = jobs_wait(idx);
+  } else {
+    for (int i = 0; i < started; i++)
+      status = wait_status(pids[i]);
   }
-  return status;
+  return started == ncmds ? status : 1;
 }
 
-pid_t run_background(struct cmd *cmds, int ncmds) {
+int run_background(struct cmd *cmds, int ncmds, const char *text, size_t len) {
   pid_t pids[MAX_CMDS];
   int started = spawn(cmds, ncmds, true, pids);
-  return started > 0 ? pids[started - 1] : -1;
+  if (started > 0)
+    jobs_add(pids, started, true, text, len);
+  return started == ncmds ? 0 : 1;
 }

@@ -21,22 +21,15 @@ static int run_segment(struct token *tokens, int n, const char *text,
   if (cmds[0].argv[0] == NULL)
     return last_status;
 
-  if (background) {
-    pid_t pid = run_background(cmds, ncmds);
-    if (pid > 0)
-      jobs_add(pid, text, len);
-    return 0;
-  }
+  if (background)
+    return run_background(cmds, ncmds, text, len);
 
   if (ncmds == 1 && is_builtin(cmds[0].argv[0]))
     return run_builtin_cmd(&cmds[0], last_status);
 
   if (interactive)
     signal(SIGINT, SIG_IGN);
-  int status = run_pipeline(cmds, ncmds);
-  if (interactive && (status == 128 + SIGINT || status == 128 + SIGQUIT))
-    printf("\n");
-  return status;
+  return run_pipeline(cmds, ncmds, text, len);
 }
 
 static const char *op_name(enum tok_type type) {
@@ -97,6 +90,7 @@ int main(void) {
       isatty(STDIN_FILENO); // checks if the environment is a terminal
   int last_status = 0;
 
+  jobs_init(interactive);
   input_init(interactive);
   if (interactive)
     signal(SIGQUIT, SIG_IGN);

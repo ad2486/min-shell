@@ -76,10 +76,19 @@ static int builtin_jobs(char **argv, int last_status) {
   return 0;
 }
 
-static const struct builtin builtins[] = {{"pwd", builtin_pwd},
-                                          {"exit", builtin_exit},
-                                          {"cd", builtin_cd},
-                                          {"jobs", builtin_jobs}};
+static int builtin_fg(char **argv, int last_status) {
+  (void)last_status;
+  return jobs_fg(argv);
+}
+
+static int builtin_bg(char **argv, int last_status) {
+  (void)last_status;
+  return jobs_bg(argv);
+}
+
+static const struct builtin builtins[] = {
+    {"pwd", builtin_pwd},   {"exit", builtin_exit}, {"cd", builtin_cd},
+    {"jobs", builtin_jobs}, {"fg", builtin_fg},     {"bg", builtin_bg}};
 
 bool is_builtin(const char *name) {
   for (size_t i = 0; i < sizeof builtins / sizeof builtins[0]; i++)
